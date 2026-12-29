@@ -126,7 +126,13 @@ export function ThreadExplorer({ threads, participants }: ThreadExplorerProps) {
                   </div>
 
                   <p className="mt-2 text-xs text-slate-300 line-clamp-1">
-                    &quot;{firstMsg?.content || 'Media'}&quot;
+                    {firstMsg ? (
+                      <>&quot;{firstMsg.content || 'Media'}&quot;</>
+                    ) : (
+                      <span className="italic text-slate-500">
+                        Message text omitted in saved snapshot
+                      </span>
+                    )}
                   </p>
 
                   <div className="mt-3 flex items-center justify-between border-t border-slate-900 pt-2 text-[10px] text-slate-400">
@@ -175,39 +181,50 @@ export function ThreadExplorer({ threads, participants }: ThreadExplorerProps) {
 
               {/* Messages list */}
               <div className="mt-4 flex-1 space-y-3 overflow-y-auto pr-2">
-                {selectedThread.messages.map((m, idx) => {
-                  const authorColor = getParticipantColor(m.author);
-                  return (
-                    <div
-                      key={m.id || idx}
-                      className="rounded-2xl border border-slate-800/80 bg-slate-950/70 p-3 text-xs"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="h-2 w-2 rounded-full"
-                            style={{ backgroundColor: authorColor }}
-                          />
-                          <span className="font-bold text-white" style={{ color: authorColor }}>
-                            {m.author}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2 text-[10px] text-slate-500">
-                          {m.responseTimeSeconds && (
-                            <span className="text-cyan-400 font-semibold">
-                              (replied in {formatSeconds(m.responseTimeSeconds)})
+                {selectedThread.messages.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-slate-800/80 bg-slate-950/60 p-6 text-center">
+                    <p className="text-xs font-semibold text-slate-300">
+                      Private message text is not stored in cloud snapshots
+                    </p>
+                    <p className="mt-1.5 max-w-sm text-[11px] text-slate-500 leading-relaxed">
+                      For privacy, saved and shared snapshots omit raw WhatsApp messages and keep only thread timing and aggregate stats. Upload your local export on the home page to inspect messages locally.
+                    </p>
+                  </div>
+                ) : (
+                  selectedThread.messages.map((m, idx) => {
+                    const authorColor = getParticipantColor(m.author);
+                    return (
+                      <div
+                        key={m.id || idx}
+                        className="rounded-2xl border border-slate-800/80 bg-slate-950/70 p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: authorColor }}
+                            />
+                            <span className="font-bold text-white" style={{ color: authorColor }}>
+                              {m.author}
                             </span>
-                          )}
-                          <span>{m.timeStr}</span>
+                          </div>
+                          <div className="flex items-center gap-2 text-[10px] text-slate-500">
+                            {m.responseTimeSeconds && (
+                              <span className="text-cyan-400 font-semibold">
+                                (replied in {formatSeconds(m.responseTimeSeconds)})
+                              </span>
+                            )}
+                            <span>{m.timeStr}</span>
+                          </div>
                         </div>
-                      </div>
 
-                      <p className="mt-2 text-slate-200 whitespace-pre-wrap leading-relaxed">
-                        {m.content}
-                      </p>
-                    </div>
-                  );
-                })}
+                        <p className="mt-2 text-slate-200 whitespace-pre-wrap leading-relaxed">
+                          {m.content}
+                        </p>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </>
           ) : (

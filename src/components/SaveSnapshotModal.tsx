@@ -15,7 +15,13 @@ import {
   ExternalLink
 } from 'lucide-react';
 import QRCode from 'qrcode';
-import { db, id, generateShareCode, ensureGuestSession } from '@/lib/instant';
+import {
+  db,
+  id,
+  generateShareCode,
+  ensureGuestSession,
+  sanitizeAnalysisForSnapshot,
+} from '@/lib/instant';
 import { ChatAnalysis } from '@/lib/types';
 
 interface SaveSnapshotModalProps {
@@ -52,19 +58,24 @@ export function SaveSnapshotModal({ isOpen, onClose, analysis, onSaved }: SaveSn
 
     try {
       setIsSaving(true);
-      await ensureGuestSession();
+      const ownerId = await ensureGuestSession();
+      if (!ownerId) {
+        throw new Error('Could not establish a guest session');
+      }
 
-      const newCode = generateShareCode(title);
+      const newCode = generateShareCode();
       const snapshotId = id();
+      const sanitizedAnalysis = sanitizeAnalysisForSnapshot(analysis);
 
       // Transact in InstantDB
       await db.transact(
         db.tx.snapshots[snapshotId].create({
           title: title.trim(),
           shareCode: newCode,
+          ownerId,
           inviterName: inviterName.trim(),
           inviteMessage: inviteMessage.trim(),
-          dataJson: JSON.stringify(analysis),
+          dataJson: JSON.stringify(sanitizedAnalysis),
           createdAt: Date.now(),
           views: 1,
         })
@@ -176,7 +187,7 @@ export function SaveSnapshotModal({ isOpen, onClose, analysis, onSaved }: SaveSn
             </div>
 
             <div className="rounded-xl border border-slate-800/80 bg-slate-950/60 p-3 text-xs text-slate-400">
-              <span className="font-semibold text-emerald-400">⚡ Seamless Guest Experience:</span> Anyone with this invite link will instantly view the complete interactive statistics, Wrapped card, and leave reactions without needing to create an account or provide an email.
+              <span className="font-semibold text-emerald-400">🔒 Private by Default:</span> Only aggregate stats and thread timing are saved — raw message text stays on your device and is never uploaded. Only people with this secret link can view the snapshot.
             </div>
 
             <div className="flex justify-end gap-2.5 pt-2">

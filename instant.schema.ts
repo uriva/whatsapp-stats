@@ -5,6 +5,7 @@ const _schema = i.schema({
     snapshots: i.entity({
       title: i.string().indexed(),
       shareCode: i.string().unique().indexed(),
+      ownerId: i.string().indexed().optional(),
       inviterName: i.string(),
       inviteMessage: i.string().optional(),
       dataJson: i.string(),

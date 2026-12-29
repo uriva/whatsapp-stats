@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState, Suspense } from 'react';
+import React, { useEffect, useMemo, useState, Suspense } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { 
   Sparkles, 
   Share2, 
@@ -20,7 +20,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { db, id, ensureGuestSession } from '@/lib/instant';
+import { db, id, ensureGuestSession, rehydrateAnalysis } from '@/lib/instant';
 import { ChatAnalysis } from '@/lib/types';
 import { StatsOverview } from '@/components/StatsOverview';
 import { AwardsGrid } from '@/components/AwardsGrid';
@@ -35,20 +35,14 @@ import { WrappedModal } from '@/components/WrappedModal';
 
 function InviteContent() {
   const searchParams = useSearchParams();
-  const [code, setCode] = useState<string>('');
-
-  useEffect(() => {
-    // Check search param 'code' or extract from pathname
-    const paramCode = searchParams.get('code') || searchParams.get('invite') || searchParams.get('snapshot');
-    if (paramCode) {
-      setCode(paramCode);
-    } else if (typeof window !== 'undefined') {
-      const parts = window.location.pathname.split('/').filter(Boolean);
-      if (parts.length > 1) {
-        setCode(parts[parts.length - 1]);
-      }
-    }
-  }, [searchParams]);
+  const pathname = usePathname();
+  const code = useMemo(() => {
+    const paramCode =
+      searchParams.get('code') || searchParams.get('invite') || searchParams.get('snapshot');
+    if (paramCode) return paramCode;
+    const parts = (pathname || '').split('/').filter(Boolean);
+    return parts.length > 1 ? parts[parts.length - 1] : '';
+  }, [searchParams, pathname]);
 
   const [activeTab, setActiveTab] = useState<
     'overview' | 'responses' | 'initiations' | 'media' | 'heatmaps' | 'words' | 'threads'
@@ -61,49 +55,43 @@ function InviteContent() {
     ensureGuestSession();
   }, []);
 
-  // Query snapshot from InstantDB
-  const { data, isLoading } = db.useQuery({
-    snapshots: {
-      $: {
-        where: {
-          shareCode: code || '__none__',
-        },
-      },
-      reactions: {
-        $: {
-          order: {
-            createdAt: 'desc',
+  // Query snapshot from InstantDB using capability-token ruleParams
+  const { data, isLoading } = db.useQuery(
+    code
+      ? {
+          snapshots: {
+            $: {
+              where: {
+                shareCode: code,
+              },
+            },
+            reactions: {
+              $: {
+                order: {
+                  createdAt: 'desc',
+                },
+              },
+            },
           },
-        },
-      },
-    },
-  });
+        }
+      : null,
+    code ? { ruleParams: { shareCode: code } } : undefined
+  );
 
   const snapshot = data?.snapshots?.[0];
   const reactions = snapshot?.reactions || [];
 
   // Parse analysis JSON when loaded
-  const [analysis, setAnalysis] = useState<ChatAnalysis | null>(null);
-
-  useEffect(() => {
-    if (snapshot?.dataJson) {
-      try {
-        const parsed: ChatAnalysis = JSON.parse(snapshot.dataJson);
-        parsed.startDate = new Date(parsed.startDate);
-        parsed.endDate = new Date(parsed.endDate);
-        parsed.threads.forEach((t) => {
-          t.startTime = new Date(t.startTime);
-          t.endTime = new Date(t.endTime);
-          t.messages.forEach((m) => {
-            m.timestamp = new Date(m.timestamp);
-          });
-        });
-        setAnalysis(parsed);
-      } catch (err) {
-        console.error('Error parsing snapshot JSON', err);
-      }
+  const snapshotDataJson = snapshot?.dataJson;
+  const analysis = useMemo<ChatAnalysis | null>(() => {
+    if (!snapshotDataJson) return null;
+    try {
+      return rehydrateAnalysis(snapshotDataJson);
+    } catch (err) {
+      console.error('Error parsing snapshot JSON', err);
+      return null;
     }
-  }, [snapshot]);
+  }, [snapshotDataJson]);
 
   const handleCopyLink = () => {
     if (typeof window === 'undefined') return;
@@ -118,6 +106,7 @@ function InviteContent() {
       const reactionId = id();
       await db.transact(
         db.tx.reactions[reactionId]
+          .ruleParams({ shareCode: snapshot.shareCode })
           .create({
             emoji,
             authorName: 'Guest Friend',

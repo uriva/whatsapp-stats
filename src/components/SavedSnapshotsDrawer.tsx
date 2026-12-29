@@ -14,7 +14,7 @@ import {
   ArrowRight,
   Loader2
 } from 'lucide-react';
-import { db, ensureGuestSession } from '@/lib/instant';
+import { db, ensureGuestSession, rehydrateAnalysis } from '@/lib/instant';
 import { ChatAnalysis } from '@/lib/types';
 
 interface SavedSnapshotsDrawerProps {
@@ -30,22 +30,31 @@ export function SavedSnapshotsDrawer({
 }: SavedSnapshotsDrawerProps) {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
+  const { user, isLoading: authLoading } = db.useAuth();
+
   useEffect(() => {
     if (isOpen) {
       ensureGuestSession();
     }
   }, [isOpen]);
 
-  // Query snapshots in InstantDB
-  const { data, isLoading, error } = db.useQuery({
-    snapshots: {
-      $: {
-        order: {
-          createdAt: 'desc',
-        },
-      },
-    },
-  });
+  // Query only the current guest/user's own snapshots
+  const { data, isLoading } = db.useQuery(
+    user
+      ? {
+          snapshots: {
+            $: {
+              where: {
+                ownerId: user.id,
+              },
+              order: {
+                createdAt: 'desc',
+              },
+            },
+          },
+        }
+      : null
+  );
 
   if (!isOpen) return null;
 
@@ -70,17 +79,7 @@ export function SavedSnapshotsDrawer({
 
   const handleLoad = (s: typeof snapshots[0]) => {
     try {
-      const parsedAnalysis: ChatAnalysis = JSON.parse(s.dataJson);
-      // Rehydrate Dates
-      parsedAnalysis.startDate = new Date(parsedAnalysis.startDate);
-      parsedAnalysis.endDate = new Date(parsedAnalysis.endDate);
-      parsedAnalysis.threads.forEach(t => {
-        t.startTime = new Date(t.startTime);
-        t.endTime = new Date(t.endTime);
-        t.messages.forEach(m => {
-          m.timestamp = new Date(m.timestamp);
-        });
-      });
+      const parsedAnalysis = rehydrateAnalysis(s.dataJson);
       onSelectSnapshot(parsedAnalysis, s.shareCode);
       onClose();
     } catch (err) {
@@ -113,7 +112,7 @@ export function SavedSnapshotsDrawer({
 
         {/* Content list */}
         <div className="flex-1 overflow-y-auto p-5 space-y-3">
-          {isLoading ? (
+          {authLoading || isLoading ? (
             <div className="flex h-40 flex-col items-center justify-center gap-2 text-slate-400 text-xs">
               <Loader2 className="h-6 w-6 animate-spin text-emerald-400" />
               <span>Loading saved snapshots...</span>
